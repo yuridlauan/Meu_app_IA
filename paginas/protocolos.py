@@ -338,7 +338,7 @@ def app(TABELA):
 
     hoje = date.today()
     limite_proximo = hoje + timedelta(days=30)
-    limite_vencidos = hoje - timedelta(days=365)
+    
 
 
     # -----------------------------------------------------------
@@ -367,22 +367,20 @@ def app(TABELA):
 
     # --- CERCONS VENCIDOS ---
     df_vencidos = df_alert[
-        (df_alert["Validade_dt"] < pd.Timestamp(hoje)) &
-        (df_alert["Validade_dt"] >= pd.Timestamp(limite_vencidos))
+        df_alert["Validade_dt"] < pd.Timestamp(hoje)
     ]
+
     df_vencidos = df_vencidos[~df_vencidos["ID"].isin(ids_exibidos)]
     ids_exibidos.update(df_vencidos["ID"])
     qtd_vencidos = df_vencidos.shape[0]
 
 
     # --- SEM CERCON ---
+    # --- SEM CERCON ---
     df_semcercon = df_alert[
-        (df_alert["Andamento"] == "Não Certificou") |
-        (
-            (df_alert["Boleto_dt"] + pd.Timedelta(days=150) < pd.Timestamp(hoje)) &
-            (df_alert["Andamento"] != "Cercon Impresso")
-        )
+        df_alert["Andamento"] == "Não Certificou"
     ]
+
     df_semcercon = df_semcercon[~df_semcercon["ID"].isin(ids_exibidos)]
     ids_exibidos.update(df_semcercon["ID"])
     qtd_semcercon = df_semcercon.shape[0]
@@ -813,16 +811,15 @@ def app(TABELA):
 # 3️⃣ ABA: CERCONS VENCIDOS (< 365 DIAS)
 # ---------------------------
     with aba_venc:
-        st.markdown("### 🟥 Cercons Vencidos (últimos 365 dias)")
+        st.markdown("### 🟥 Cercons Vencidos ")
 
         df_vencidos = df_temp[
-            (df_temp["Validade_dt"] < pd.Timestamp(hoje)) &
-            (df_temp["Validade_dt"] >= pd.Timestamp(limite_vencidos))
-        ].sort_values("Validade_dt")
+        df_temp["Validade_dt"] < pd.Timestamp(hoje)
+    ].sort_values("Validade_dt")
         df_vencidos = paginar_dataframe(df_vencidos, "venc")
 
         if df_vencidos.empty:
-            st.success("Nenhum Cercon vencido nos últimos 365 dias! 🎉")
+            st.success("Nenhum Cercon vencido! 🎉")
         else:
             for idx, row in df_vencidos.iterrows():
 
@@ -943,12 +940,8 @@ def app(TABELA):
 # ---------------------------
     with aba_semcercon:
         df_semcercon = df_alert[
-            (df_alert["Andamento"] == "Não Certificou") |
-            (
-                (df_alert["Boleto_dt"] + pd.Timedelta(days=150) < pd.Timestamp(hoje)) &
-                (df_alert["Andamento"] != "Cercon Impresso")
-            )
-        ]
+    df_alert["Andamento"] == "Não Certificou"
+]
         df_semcercon = paginar_dataframe(df_semcercon, "semcercon")
 
         if df_semcercon.empty:
