@@ -200,49 +200,144 @@ def formulario_protocolo(dados=None, prefix=""):
 # -----------------------------------------------------------
 #                     APLICATIVO PRINCIPAL
 # -----------------------------------------------------------
+
 def paginar_dataframe(df, chave):
     """
-    Pagina qualquer DataFrame com controle independente por aba.
-    chave = identificador único da aba
+    Paginação numérica com controles de primeira, anterior,
+    páginas numeradas, próxima e última.
+    Cada aba possui seu próprio controle.
     """
 
     ITENS_POR_PAGINA = 10
+    MAX_PAGINAS_VISIVEIS = 5
 
-    # Inicializa página da aba
-    if f"pagina_{chave}" not in st.session_state:
-        st.session_state[f"pagina_{chave}"] = 1
+    chave_pagina = f"pagina_{chave}"
+    chave_filtro = f"filtro_paginacao_{chave}"
 
-    pagina = st.session_state[f"pagina_{chave}"]
+    # Identifica alterações no conjunto de registros filtrados
+    assinatura = tuple(df.index.tolist())
 
-    total_paginas = max(1, math.ceil(len(df) / ITENS_POR_PAGINA))
+    if chave_filtro not in st.session_state:
+        st.session_state[chave_filtro] = assinatura
+        st.session_state[chave_pagina] = 1
+
+    elif st.session_state[chave_filtro] != assinatura:
+        st.session_state[chave_filtro] = assinatura
+        st.session_state[chave_pagina] = 1
+
+    # Calcula quantidade de páginas
+    total_paginas = max(
+        1,
+        math.ceil(len(df) / ITENS_POR_PAGINA)
+    )
+
+    # Garante que a página selecionada seja válida
+    pagina = st.session_state.get(chave_pagina, 1)
+    pagina = max(1, min(pagina, total_paginas))
+    st.session_state[chave_pagina] = pagina
+
+    # Define os números de páginas visíveis
+    inicio_paginas = max(
+        1,
+        min(
+            pagina - MAX_PAGINAS_VISIVEIS // 2,
+            total_paginas - MAX_PAGINAS_VISIVEIS + 1
+        )
+    )
+
+    fim_paginas = min(
+        total_paginas,
+        inicio_paginas + MAX_PAGINAS_VISIVEIS - 1
+    )
+
+    paginas = list(range(inicio_paginas, fim_paginas + 1))
+
+    # ------------------------------------------------
+    # CONTROLES DE NAVEGAÇÃO
+    # ------------------------------------------------
+
+    larguras = [0.7, 0.7] + [0.7] * len(paginas) + [0.7, 0.7]
+
+    colunas = st.columns(larguras)
+
+    # PRIMEIRA PÁGINA
+    with colunas[0]:
+        if st.button(
+            "⏮",
+            key=f"primeira_{chave}",
+            disabled=pagina == 1,
+            help="Primeira página",
+            use_container_width=True
+        ):
+            st.session_state[chave_pagina] = 1
+            st.rerun()
+
+    # PÁGINA ANTERIOR
+    with colunas[1]:
+        if st.button(
+            "◀",
+            key=f"anterior_{chave}",
+            disabled=pagina == 1,
+            help="Página anterior",
+            use_container_width=True
+        ):
+            st.session_state[chave_pagina] = pagina - 1
+            st.rerun()
+
+    # NÚMEROS DAS PÁGINAS
+    for i, numero in enumerate(paginas):
+
+        with colunas[i + 2]:
+            if st.button(
+                str(numero),
+                key=f"pagina_num_{chave}_{numero}",
+                type="primary" if numero == pagina else "secondary",
+                use_container_width=True
+            ):
+                st.session_state[chave_pagina] = numero
+                st.rerun()
+
+    # PRÓXIMA PÁGINA
+    indice_proximo = len(paginas) + 2
+
+    with colunas[indice_proximo]:
+        if st.button(
+            "▶",
+            key=f"proxima_{chave}",
+            disabled=pagina == total_paginas,
+            help="Próxima página",
+            use_container_width=True
+        ):
+            st.session_state[chave_pagina] = pagina + 1
+            st.rerun()
+
+    # ÚLTIMA PÁGINA
+    with colunas[indice_proximo + 1]:
+        if st.button(
+            "⏭",
+            key=f"ultima_{chave}",
+            disabled=pagina == total_paginas,
+            help="Última página",
+            use_container_width=True
+        ):
+            st.session_state[chave_pagina] = total_paginas
+            st.rerun()
+
+    # INDICADOR
+    st.caption(
+        f"Página {pagina} de {total_paginas} "
+        f"· {len(df)} registros encontrados"
+    )
+
+    # ------------------------------------------------
+    # RECORTA OS REGISTROS DA PÁGINA
+    # ------------------------------------------------
 
     inicio = (pagina - 1) * ITENS_POR_PAGINA
     fim = inicio + ITENS_POR_PAGINA
 
-    df_paginado = df.iloc[inicio:fim]
+    return df.iloc[inicio:fim]
 
-    # CONTROLES
-    col1, col2, col3 = st.columns([1,2,1])
-
-    with col1:
-        if st.button("⬅️", key=f"ant_{chave}"):
-            if pagina > 1:
-                st.session_state[f"pagina_{chave}"] -= 1
-                st.rerun()
-
-    with col2:
-        st.markdown(
-            f"<div style='text-align:center'>Página {pagina} de {total_paginas}</div>",
-            unsafe_allow_html=True
-        )
-
-    with col3:
-        if st.button("➡️", key=f"prox_{chave}"):
-            if pagina < total_paginas:
-                st.session_state[f"pagina_{chave}"] += 1
-                st.rerun()
-
-    return df_paginado
 
 
 def app(TABELA):
