@@ -25,7 +25,11 @@ TIPOS_COLUNAS = {
     "Contato": "texto",
     "Militar Responsável": "texto",
     "Andamento": "texto",
-    "Cidade": "texto"
+    "Cidade": "texto",
+    "Data da Vistoria": "data",
+    "Prazo das Exigências": "data",
+    "Protocolo da Fiscalização": "texto",
+    "Observações": "texto"
     
 }
 
@@ -71,7 +75,8 @@ def carregar_dados(TABELA):
             df[col] = ""
 
     # Corrige as datas
-    for coluna in ["Data de Protocolo", "Validade do Boleto", "Validade do Cercon"]:
+    for coluna in ["Data de Protocolo", "Validade do Boleto", "Validade do Cercon", "Data da Vistoria",
+    "Prazo das Exigências"]:
         if coluna in df.columns:
             df[coluna] = df[coluna].apply(corrige_data)
 
@@ -101,7 +106,11 @@ def formulario_protocolo(dados=None, prefix=""):
             "Contato": "",
             "Militar Responsável": "Asp Of D'Lauan",
             "Andamento": "Protocolado",
-            "Cidade": "Porangatu"
+            "Cidade": "Porangatu",
+            "Data da Vistoria": "",
+            "Prazo das Exigências": "",
+            "Protocolo da Fiscalização": "",
+            "Observações": ""
         }
 
     col1, col2 = st.columns(2)
@@ -118,7 +127,7 @@ def formulario_protocolo(dados=None, prefix=""):
             "Substituição de Projeto",
             "Ponto de Referência",
             "Credenciamento Extintor/Brigada",
-            "Denúncia"
+            "Fiscalização"
         ]
         tipo_valor = dados.get("Tipo de Serviço") or opcoes_tipo[0]
         tipo_index = opcoes_tipo.index(tipo_valor) if tipo_valor in opcoes_tipo else 0
@@ -178,6 +187,53 @@ def formulario_protocolo(dados=None, prefix=""):
         cidade_index = opcoes_cidade.index(cidade_valor) if cidade_valor in opcoes_cidade else 0
         cidade = st.selectbox("Cidade", opcoes_cidade, index=cidade_index, key=f"cid_{prefix}")
 
+
+    # ------------------------------------------------
+    # CAMPOS DINÂMICOS - FISCALIZAÇÃO
+    # ------------------------------------------------
+
+    if tipo == "Fiscalização":
+
+        st.markdown("---")
+        st.markdown("### 📋 Dados da Fiscalização")
+
+        col_fisc1, col_fisc2 = st.columns(2)
+
+        with col_fisc1:
+
+            data_vistoria = st.text_input(
+                "Data da Vistoria (dd/mm/aaaa)",
+                value=str(dados.get("Data da Vistoria", "") or ""),
+                key=f"data_vistoria_{prefix}"
+            )
+
+            prazo_exigencias = st.text_input(
+                "Prazo das Exigências (dd/mm/aaaa)",
+                value=str(dados.get("Prazo das Exigências", "") or ""),
+                key=f"prazo_exigencias_{prefix}"
+            )
+
+        with col_fisc2:
+
+            protocolo_fiscalizacao = st.text_input(
+                "Protocolo da Fiscalização",
+                value=str(dados.get("Protocolo da Fiscalização", "") or ""),
+                key=f"protocolo_fiscalizacao_{prefix}"
+            )
+
+            observacoes = st.text_area(
+                "Observações",
+                value=str(dados.get("Observações", "") or ""),
+                key=f"observacoes_{prefix}"
+            )
+
+    else:
+
+        data_vistoria = ""
+        prazo_exigencias = ""
+        protocolo_fiscalizacao = ""
+        observacoes = ""
+
     return {
         "Data de Protocolo": data_raw,
         "Nº de Protocolo": protocolo,
@@ -192,7 +248,11 @@ def formulario_protocolo(dados=None, prefix=""):
         "Contato": contato,
         "Militar Responsável": militar,
         "Andamento": andamento,
-        "Cidade": cidade
+        "Cidade": cidade,
+        "Data da Vistoria": data_vistoria,
+        "Prazo das Exigências": prazo_exigencias,
+        "Protocolo da Fiscalização": protocolo_fiscalizacao,
+        "Observações": observacoes
     }
 
 
@@ -400,7 +460,11 @@ def app(TABELA):
                 "Contato": dados_novos["Contato"],
                 "Militar Responsável": dados_novos["Militar Responsável"],
                 "Andamento": dados_novos["Andamento"],
-                "Cidade": dados_novos["Cidade"]
+                "Cidade": dados_novos["Cidade"],
+                "Data da Vistoria": dados_novos["Data da Vistoria"],
+                "Prazo das Exigências": dados_novos["Prazo das Exigências"],
+                "Protocolo da Fiscalização": dados_novos["Protocolo da Fiscalização"],
+                "Observações": dados_novos["Observações"]
 
             }
             insert(TABELA, novo)
@@ -427,6 +491,13 @@ def app(TABELA):
 
     df_temp["DataProt_dt"] = pd.to_datetime(
         df_temp["Data de Protocolo"],
+        format="%d/%m/%Y",
+        errors="coerce"
+    )
+
+    # Conversão da data do prazo das exigências
+    df_temp["Exigencias_dt"] = pd.to_datetime(
+        df_temp["Prazo das Exigências"],
         format="%d/%m/%Y",
         errors="coerce"
     )
@@ -482,6 +553,12 @@ def app(TABELA):
 
     # --- NOVOS ---
     qtd_novos = df_alert[df_alert["DataProt_dt"].dt.date == hoje].shape[0]
+    # --- EXPIRADOS ---
+    df_expirados = df_temp[
+        df_temp["Exigencias_dt"] < pd.Timestamp(hoje)
+    ]
+
+    qtd_expirados = df_expirados.shape[0]
 
 
     # --- Construção dos badges ---
@@ -491,15 +568,16 @@ def app(TABELA):
     ABA3 = f"🟥 Cercons Vencidos ({qtd_vencidos})" if qtd_vencidos > 0 else "🟥 Cercons Vencidos (0)"
     ABA5 = f"🆕 Novos ({qtd_novos})" if qtd_novos > 0 else "🆕 Novos (0)"
     ABA6 = f"⛔ Sem Cercon ({qtd_semcercon})" if qtd_semcercon > 0 else "⛔ Sem Cercon (0)"
-
+    ABA_EXPIRADOS = f"⛔ Expirados ({qtd_expirados})"
     # --- Cria as abas com badges ---
     # --- Cria as abas com badges ---
-    aba_eventos, aba_princ, aba_prox, aba_venc, aba_novos, aba_semcercon = st.tabs([
+    aba_eventos, aba_princ, aba_prox, aba_venc, aba_novos, aba_expirados, aba_semcercon = st.tabs([
     "📅 Eventos",
     ABA1,
     ABA2,
     ABA3,
     ABA5,
+    ABA_EXPIRADOS,
     ABA6
 ])
 
@@ -1070,6 +1148,109 @@ def app(TABELA):
 
 
 
+
+    # ---------------------------
+    # 6️⃣ ABA: EXPIRADOS
+    # ---------------------------
+    with aba_expirados:
+
+        st.markdown("### ⛔ Protocolos com Prazo das Exigências Expirado")
+
+        # Filtra protocolos com prazo das exigências anterior a hoje
+        df_expirados = df_temp[
+            df_temp["Exigencias_dt"] < pd.Timestamp(hoje)
+        ].sort_values("Exigencias_dt", ascending=True)
+
+        # Paginação
+        df_expirados = paginar_dataframe(df_expirados, "expirados")
+
+        if df_expirados.empty:
+
+            st.success("Nenhum protocolo com prazo das exigências expirado! 🎉")
+
+        else:
+
+            for idx, row in df_expirados.iterrows():
+
+                dias_expirados = (
+                    hoje - row["Exigencias_dt"].date()
+                ).days
+
+                with st.expander(
+                    f"⛔ {row['Nº de Protocolo']} — "
+                    f"{row['Nome Fantasia']} "
+                    f"({dias_expirados} dias expirado)",
+                    expanded=False
+                ):
+
+                    # Formulário de edição
+                    dados = formulario_protocolo(
+                        row,
+                        prefix=f"expirado_{row['ID']}_{idx}"
+                    )
+
+                    # Chave de confirmação
+                    confirma_key = f"confirma_exclusao_expirados_{row['ID']}"
+
+                    if confirma_key not in st.session_state:
+                        st.session_state[confirma_key] = False
+
+                    # Ações
+                    with st.form(key=f"form_expirados_{row['ID']}_{idx}"):
+
+                        col1, col2 = st.columns(2)
+
+                        atualizar = col1.form_submit_button("💾 Atualizar")
+                        excluir = col2.form_submit_button("🗑️ Excluir")
+
+                        if atualizar:
+
+                            update(
+                                TABELA,
+                                list(dados.keys()),
+                                list(dados.values()),
+                                where=f"ID,eq,{row['ID']}",
+                                tipos_colunas=TIPOS_COLUNAS
+                            )
+
+                            st.success("✅ Protocolo atualizado com sucesso!")
+                            st.rerun()
+
+                        if excluir:
+
+                            st.session_state[confirma_key] = True
+
+                    # Confirmação de exclusão
+                    if st.session_state.get(confirma_key, False):
+
+                        st.warning("Deseja realmente excluir este protocolo?")
+
+                        col_c1, col_c2 = st.columns(2)
+
+                        confirma = col_c1.button(
+                            "🚨 Confirmar Exclusão",
+                            key=f"del_expirados_{row['ID']}"
+                        )
+
+                        cancela = col_c2.button(
+                            "Cancelar",
+                            key=f"cancela_expirados_{row['ID']}"
+                        )
+
+                        if confirma:
+
+                            delete(
+                                TABELA,
+                                where=f"ID,eq,{row['ID']}",
+                                tipos_colunas=TIPOS_COLUNAS
+                            )
+
+                            st.success("🗑️ Protocolo excluído!")
+                            st.rerun()
+
+                        elif cancela:
+
+                            st.session_state[confirma_key] = False
 
 
 
