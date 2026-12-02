@@ -554,8 +554,10 @@ def app(TABELA):
     # --- NOVOS ---
     qtd_novos = df_alert[df_alert["DataProt_dt"].dt.date == hoje].shape[0]
     # --- EXPIRADOS ---
+    # --- EXPIRADOS ---
     df_expirados = df_temp[
-        df_temp["Exigencias_dt"] < pd.Timestamp(hoje)
+        (df_temp["Tipo de Serviço"] == "Fiscalização") &
+        (df_temp["Exigencias_dt"] < pd.Timestamp(hoje))
     ]
 
     qtd_expirados = df_expirados.shape[0]
@@ -1158,7 +1160,8 @@ def app(TABELA):
 
         # Filtra protocolos com prazo das exigências anterior a hoje
         df_expirados = df_temp[
-            df_temp["Exigencias_dt"] < pd.Timestamp(hoje)
+            (df_temp["Tipo de Serviço"] == "Fiscalização") &
+            (df_temp["Exigencias_dt"] < pd.Timestamp(hoje))
         ].sort_values("Exigencias_dt", ascending=True)
 
         # Paginação
